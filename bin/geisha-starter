@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""geisha-starter — Standalone project scaffolder for Geisha (geisha-lang/starter.gsa).
+
+Usage:
+  geisha-starter --list-templates [--template-repo <url|dir>]
+  geisha-starter [--template <name|git-url> | -t <name|git-url>] [--template-repo <url|dir>] <dir>
+
+Environment:
+  GEISHA_STARTER_REPO  Override default starter repo (default: local checkout or https://github.com/geisha-lang/starter.gsa)
+  GEISHA_HOME          Override cache root (default: ~/.geisha)
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+DEFAULT_STARTER_REPO = "https://github.com/geisha-lang/starter.gsa"
+
+# Synchronized with `classifyWord` in geisha.gsa `src/lexer.gsa`
+GEISHA_KEYWORDS = frozenset({
+    "def", "extern", "if", "else", "while", "let", "in", "type", "data",
+    "match", "concept", "instance", "forall", "pub", "use", "mod", "open",
+    "as", "true", "false", "Void",
+})
+
+
+def geisha_home() -> Path:
+    env = os.environ.get("GEISHA_HOME", "").strip()
+    if env:
+        return Path(env)
+    return Path.home() / ".geisha"
+
+
+def default_templates_repo() -> str:
+    env = (os.environ.get("GEISHA_STARTER_REPO") or os.environ.get("GEISHA_TEMPLATES_REPO") or "").strip()
+    if env:
+        return env
+    # If invoked from a local checkout of geisha-lang/starter.gsa, default to it
+    local_root = Path(__file__).resolve().parent.parent
+    if (local_root / "templates.json").is_file():
+        return str(local_root)
+    return DEFAULT_STARTER_REPO
+
+
+def is_direct_git_url(spec: str) -> bool:
+    return (
+        spec.startswith(("https://", "http://", "git@", "ssh://", "file://"))
+        or spec.endswith(".git")
+    )
+
+
+def is_safe_entry_name(name: str) -> bool:
+    return bool(name) and name not in (".", "..") and "/" not in name and "\\" not in name
+
+
+def normalize_git_spec(spec: str) -> tuple[str, str]:
+    """Return (canonical_cache_key, git_clone_url), handling Windows file:///C:/... and %20 URLs."""
+    s = spec.strip()
+    if s.startswith("file://"):
+        parsed = urlparse(s)
+        decoded_path = unquote(parsed.path)
+        if os.name == "nt" and len(decoded_path) >= 3 and decoded_path[0] == "/" and decoded_path[2] == ":":
+            decoded_path = decoded_path[1:]
+        resolved = str(Path(decoded_path).resolve())
+        return (f"file://{resolved}", resolved)
+    return (s.removesuffix(".git"), s)
+
+
+def ensure_template_repo(repo_spec: str) -> Path:
+    p = Path(repo_spec)
+    if p.is_dir():
+        return p.resolve()
+    canon, clone_url = normalize_git_spec(repo_spec)
+    if Path(clone_url).is_dir() and repo_spec.startswith("file://"):
+        # Clone from local file:// git repo into cache to preserve git semantics
+        pass
+    h16 = hashlib.sha256(canon.encode("utf-8")).hexdigest()[:16]
+    cache_dir = geisha_home() / "cache" / "templates" / h16
+    cache_dir.parent.mkdir(parents=True, exist_ok=True)
+    if (cache_dir / ".git").is_dir():
+        res = subprocess.run(
+            ["git", "-C", str(cache_dir), "fetch", "--depth", "1", "--quiet", "origin"],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0:
+            subprocess.run(
+                ["git", "-C", str(cache_dir), "reset", "--hard", "--quiet", "FETCH_HEAD"],
+                capture_output=True,
+                text=True,
+            )
+        return cache_dir
+    res = subprocess.run(
+        ["git", "clone", "--depth", "1", "--quiet", clone_url, str(cache_dir)],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"failed to clone template repo '{repo_spec}': {res.stderr.strip()}")
+    return cache_dir
+
+
+def derive_valid_pkg_name(raw_dir_name: str) -> str:
+    """Normalize a directory name into a strictly valid Geisha identifier `[a-z_][a-z0-9_]*`."""
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", raw_dir_name).strip("_").lower()
+    if not cleaned:
+        raise ValueError(
+            f"cannot derive a valid Geisha package identifier from directory name '{raw_dir_name}'"
+        )
+    if cleaned[0].isdigit():
+        cleaned = f"pkg_{cleaned}"
+    if cleaned in GEISHA_KEYWORDS:
+        cleaned = f"pkg_{cleaned}"
+    return cleaned
+
+
+def render_placeholder(text: str, pkg_name: str) -> str:
+    return text.replace("{{pkg_name}}", pkg_name).replace("__PKG_NAME__", pkg_name)
+
+
+def is_symlink_or_junction(path: Path) -> bool:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    # Windows reparse point / junction check
+    attrs = getattr(st, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
+    return bool(attrs & reparse_flag)
+
+
+def path_kind(path: Path) -> str:
+    """Return 'missing' | 'symlink' | 'dir' | 'file' without following symlinks."""
+    if is_symlink_or_junction(path):
+        return "symlink"
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return "missing"
+    if stat.S_ISDIR(st.st_mode):
+        return "dir"
+    return "file"
+
+
+def plan_template_tree(src_root: Path, dst_root: Path, pkg_name: str) -> list[tuple[str, Path, Path]]:
+    """Pre-flight walk returning ordered [('dir'|'file', src_path, dst_path), ...].
+
+    Enforces:
+      - Zero symlinks/junctions in source tree or target path components
+      - Zero rendered-path collisions (file-vs-file or file-vs-dir)
+      - Zero existing disk conflicts (never overwrites or leaves partial scaffolds)
+    """
+    plan: list[tuple[str, Path, Path]] = []
+    seen_files: set[Path] = set()
+    seen_dirs: set[Path] = set()
+    conflicts: list[str] = []
+
+    def walk(cur_src: Path, cur_dst: Path) -> None:
+        if is_symlink_or_junction(cur_src):
+            raise RuntimeError(f"refusing to follow symlink/junction in template: {cur_src}")
+        dk = path_kind(cur_dst)
+        if dk == "symlink":
+            raise RuntimeError(f"refusing to write through symlink/junction: {cur_dst}")
+        if dk == "file":
+            conflicts.append(str(cur_dst))
+            return
+        if cur_dst in seen_files:
+            raise RuntimeError(f"template path collision (directory vs file): {cur_dst}")
+        if cur_dst not in seen_dirs:
+            seen_dirs.add(cur_dst)
+            plan.append(("dir", cur_src, cur_dst))
+
+        for entry_name in sorted(os.listdir(cur_src)):
+            if entry_name == ".git":
+                continue
+            s_path = cur_src / entry_name
+            sk = path_kind(s_path)
+            if sk == "symlink":
+                raise RuntimeError(f"refusing to follow symlink/junction in template: {s_path}")
+            rendered_name = render_placeholder(entry_name, pkg_name)
+            if not is_safe_entry_name(rendered_name):
+                raise RuntimeError(f"unsafe rendered template entry name: '{rendered_name}'")
+            d_path = cur_dst / rendered_name
+            dk_e = path_kind(d_path)
+            if dk_e == "symlink":
+                raise RuntimeError(f"refusing to write through symlink/junction: {d_path}")
+            if sk == "dir":
+                if d_path in seen_files:
+                    raise RuntimeError(f"template path collision (directory vs file): {d_path}")
+                if dk_e == "file":
+                    conflicts.append(str(d_path))
+                else:
+                    walk(s_path, d_path)
+            else:
+                if d_path in seen_files or d_path in seen_dirs:
+                    raise RuntimeError(f"template path collision: {d_path}")
+                if dk_e != "missing":
+                    conflicts.append(str(d_path))
+                else:
+                    seen_files.add(d_path)
+                    plan.append(("file", s_path, d_path))
+
+    walk(src_root, dst_root)
+    if conflicts:
+        raise RuntimeError("refusing to overwrite existing path(s): " + ", ".join(conflicts))
+    return plan
+
+
+def execute_plan(plan: list[tuple[str, Path, Path]], pkg_name: str) -> None:
+    for kind, src_path, dst_path in plan:
+        if kind == "dir":
+            dst_path.mkdir(parents=True, exist_ok=True)
+        else:
+            raw = src_path.read_bytes()
+            src_mode = stat.S_IMODE(os.lstat(src_path).st_mode)
+            if b"\x00" in raw:
+                # Binary file: copy verbatim with zero placeholder substitution
+                dst_path.write_bytes(raw)
+            else:
+                try:
+                    text = raw.decode("utf-8")
+                    dst_path.write_text(render_placeholder(text, pkg_name), encoding="utf-8")
+                except UnicodeDecodeError:
+                    dst_path.write_bytes(raw)
+            if os.name != "nt" and (src_mode & 0o111):
+                os.chmod(dst_path, src_mode)
+
+
+def list_templates(repo_dir: Path, repo_spec: str) -> None:
+    meta_path = repo_dir / "templates.json"
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        items = meta.get("templates", [])
+        if isinstance(items, list) and items:
+            print(f"Available project templates from {repo_spec}:")
+            for item in items:
+                name = str(item.get("name", "")).strip()
+                desc = str(item.get("description", "")).strip()
+                if name:
+                    print(f"  {name}  —  {desc}" if desc else f"  {name}")
+            return
+    print(f"Available project templates from {repo_spec}:")
+    for name in sorted(os.listdir(repo_dir)):
+        if not name.startswith(".") and (repo_dir / name).is_dir() and (repo_dir / name / "geisha.toml").is_file():
+            print(f"  {name}")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="geisha-starter",
+        description="Scaffold a new Geisha project from geisha-lang/starter.gsa or a custom Git template.",
+    )
+    parser.add_argument("--list-templates", action="store_true", help="List available templates and exit")
+    parser.add_argument("-t", "--template", default="cli", help="Template name or direct Git URL (default: cli)")
+    parser.add_argument("--template-repo", default=None, help="Override starter repository URL or local directory")
+    parser.add_argument("directory", nargs="?", help="Target project directory")
+
+    args = parser.parse_args(argv)
+    repo_spec = args.template_repo or default_templates_repo()
+
+    try:
+        if args.list_templates:
+            repo_dir = ensure_template_repo(repo_spec)
+            list_templates(repo_dir, repo_spec)
+            return 0
+
+        if not args.directory:
+            print("error: missing project directory (usage: geisha-starter [--template <name|git-url>] <dir>)", file=sys.stderr)
+            return 1
+
+        dst_root = Path(args.directory).resolve()
+        tmpl = args.template
+        if is_direct_git_url(tmpl):
+            src_root = ensure_template_repo(tmpl)
+        else:
+            if not is_safe_entry_name(tmpl):
+                raise RuntimeError(f"invalid template name '{tmpl}'")
+            repo_dir = ensure_template_repo(repo_spec)
+            src_root = repo_dir / tmpl
+            if not src_root.is_dir():
+                raise RuntimeError(f"template '{tmpl}' not found in {repo_spec} (run 'geisha-starter --list-templates')")
+
+        pkg_name = derive_valid_pkg_name(dst_root.name)
+        plan = plan_template_tree(src_root, dst_root, pkg_name)
+        execute_plan(plan, pkg_name)
+        print(f"Created Geisha project '{pkg_name}' from template '{tmpl}' in {args.directory}")
+        return 0
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

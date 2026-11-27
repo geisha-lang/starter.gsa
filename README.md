@@ -1,6 +1,6 @@
-# templates (`geisha-lang/templates`)
+# starter.gsa (`geisha-lang/starter.gsa`)
 
-Official project scaffolding templates for `geisha new`.
+Official project starter templates and standalone `geisha-starter` CLI for Geisha (kept out of the core `geisha.gsa` compiler repository to keep the compiler binary slim).
 
 ## Available Templates
 
@@ -14,20 +14,26 @@ Official project scaffolding templates for `geisha new`.
 ## Usage
 
 ```sh
-# List templates
-geisha new --list-templates
+# Clone once (or put bin/geisha-starter on your PATH)
+git clone https://github.com/geisha-lang/starter.gsa.git ~/.geisha/starter
+ln -sf ~/.geisha/starter/bin/geisha-starter ~/.local/bin/geisha-starter
+
+# List available templates
+geisha-starter --list-templates
 
 # Scaffold a new project (default template: cli)
-geisha new my_app
-geisha new --template lib my_lib
-geisha new --template wasm my_wasm
-geisha new --template web-js my_web
+geisha-starter my_app
+geisha-starter --template lib my_lib
+geisha-starter --template wasm my_wasm
+geisha-starter --template web-js my_web
 
 # Use a custom template repository or direct Git URL
-geisha new --template-repo https://github.com/my-org/geisha-templates --template my_tpl my_app
-geisha new --template https://github.com/my-org/single-template.git my_app
+geisha-starter --template-repo https://github.com/my-org/my-starter --template my_tpl my_app
+geisha-starter --template https://github.com/my-org/single-template.git my_app
 ```
 
-## Placeholder Convention
+## Safety & Conventions
 
-When `geisha new` copies a template into `<dir>`, both `{{pkg_name}}` and `__PKG_NAME__` in file contents and file/directory names are replaced with the sanitized package identifier derived from `<dir>`.
+- **Placeholders**: `{{pkg_name}}` and `__PKG_NAME__` in UTF-8 text files and entry names are replaced with a strictly normalized Geisha identifier (`[a-z_][a-z0-9_]*`, automatically prefixing leading digits and Geisha lexer keywords such as `in`, `let`, `def`).
+- **Binary & permissions**: files containing NUL (`0x00`) or non-UTF-8 bytes are copied verbatim without substitution, and POSIX executable permission bits (`0755`) are preserved.
+- **Pre-flight validation**: checks for rendered-path self-collisions, existing file/directory conflicts, and symlinks/junctions before writing a single file.
