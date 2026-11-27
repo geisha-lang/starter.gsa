@@ -1,0 +1,20 @@
+{
+  "templates": [
+    {
+      "name": "cli",
+      "description": "Command-line application with src/main.gsa, src/core.gsa, and tests/"
+    },
+    {
+      "name": "lib",
+      "description": "Reusable Geisha library package with src/<name>.gsa and tests/"
+    },
+    {
+      "name": "wasm",
+      "description": "WebAssembly (--target wasm32) module with [target.wasm32] exports and tests/"
+    },
+    {
+      "name": "web-js",
+      "description": "Web / ES Module (--target js) app with .d.ts declarations, web/index.html, and tests/"
+    }
+  ]
+}

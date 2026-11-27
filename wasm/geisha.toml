@@ -1,0 +1,10 @@
+name = "{{pkg_name}}"
+version = "0.1.0"
+entry = "src/main.gsa"
+
+[deps]
+
+[target.wasm32]
+exports = ["wasm_add"]
+opt = "z"
+strip = true

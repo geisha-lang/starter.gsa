@@ -1,0 +1,5 @@
+use core.computeAdd
+
+pub extern "wasm_add" def wasmAdd(a: Int, b: Int): Int = computeAdd(a, b)
+
+def main(): Void = ()

@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Verify Templates (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-24.04
+          - label: darwin-arm64
+            os: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang & Wasm32 toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/azure*.list
+          sudo apt-get update
+          sudo apt-get install -y clang lld xz-utils curl ca-certificates
+
+      - name: Install LLVM/Wasm32 toolchain (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew list llvm >/dev/null 2>&1 || brew install llvm
+          brew list lld >/dev/null 2>&1 || brew install lld
+          command -v xz >/dev/null 2>&1 || brew install xz
+
+      - name: Resolve Geisha compiler commit
+        id: geisha-rev
+        run: |
+          SHA="$(git ls-remote https://github.com/geisha-lang/geisha.gsa.git refs/heads/main | awk '{print $1}')"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Geisha toolchain
+        id: cache-geisha
+        uses: actions/cache@v4
+        with:
+          path: ~/.geisha
+          key: geisha-templates-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.geisha-rev.outputs.sha }}
+
+      - name: Build Geisha toolchain (on cache miss)
+        if: steps.cache-geisha.outputs.cache-hit != 'true'
+        run: |
+          if [ -d /opt/homebrew/opt/llvm/bin ]; then
+            export PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$PATH"
+          fi
+          SRC="$(mktemp -d)"
+          git clone --depth 1 https://github.com/geisha-lang/geisha.gsa.git "$SRC"
+          make -C "$SRC" runtime wasm-runtime stage1 stage2
+          mkdir -p "$HOME/.geisha/bin" "$HOME/.geisha/lib"
+          cp "$SRC/build/geisha2" "$HOME/.geisha/bin/geisha"
+          cp "$SRC/build/libgeisha_runtime.a" "$HOME/.geisha/lib/libgeisha_runtime.a"
+          cp "$SRC/build/wasm_rt.o" "$HOME/.geisha/lib/wasm_rt.o"
+          rm -rf "$SRC"
+
+      - name: Add Geisha & LLVM to PATH
+        run: |
+          echo "$HOME/.geisha/bin" >> "$GITHUB_PATH"
+          if [ -d /opt/homebrew/opt/llvm/bin ]; then
+            echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
+          fi
+          if [ -d /opt/homebrew/opt/lld/bin ]; then
+            echo "/opt/homebrew/opt/lld/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Validate templates.json and build/test all 4 templates
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, shutil, subprocess, tempfile
+
+          root = pathlib.Path.cwd()
+          meta = json.loads((root / "templates.json").read_text(encoding="utf-8"))
+          names = [t["name"] for t in meta["templates"]]
+          assert names == ["cli", "lib", "wasm", "web-js"], f"unexpected templates: {names}"
+
+          def materialize(src_dir: pathlib.Path, dst_dir: pathlib.Path, pkg: str) -> None:
+              for dirpath, _, filenames in os.walk(src_dir):
+                  rel_dir = pathlib.Path(dirpath).relative_to(src_dir)
+                  out_dir = dst_dir / str(rel_dir).replace("__PKG_NAME__", pkg).replace("{{pkg_name}}", pkg)
+                  out_dir.mkdir(parents=True, exist_ok=True)
+                  for fn in filenames:
+                      in_f = pathlib.Path(dirpath) / fn
+                      out_fn = fn.replace("__PKG_NAME__", pkg).replace("{{pkg_name}}", pkg)
+                      text = in_f.read_text(encoding="utf-8").replace("{{pkg_name}}", pkg).replace("__PKG_NAME__", pkg)
+                      (out_dir / out_fn).write_text(text, encoding="utf-8")
+
+          with tempfile.TemporaryDirectory() as td:
+              tmp = pathlib.Path(td)
+
+              # 1. cli
+              cli_dir = tmp / "demo_cli"
+              materialize(root / "cli", cli_dir, "demo_cli")
+              subprocess.run(["geisha", "check"], cwd=cli_dir, check=True)
+              subprocess.run(["geisha", "test"], cwd=cli_dir, check=True)
+              out = subprocess.check_output(["geisha", "run", "--", "World"], cwd=cli_dir, text=True).strip()
+              assert out == "Hello, World!", f"cli output: {out!r}"
+
+              # 2. lib
+              lib_dir = tmp / "demo_lib"
+              materialize(root / "lib", lib_dir, "demo_lib")
+              subprocess.run(["geisha", "check"], cwd=lib_dir, check=True)
+              subprocess.run(["geisha", "test"], cwd=lib_dir, check=True)
+
+              # 3. wasm
+              wasm_dir = tmp / "demo_wasm"
+              materialize(root / "wasm", wasm_dir, "demo_wasm")
+              subprocess.run(["geisha", "check"], cwd=wasm_dir, check=True)
+              subprocess.run(["geisha", "test"], cwd=wasm_dir, check=True)
+              subprocess.run(["geisha", "build", "--target", "wasm32"], cwd=wasm_dir, check=True)
+              assert (wasm_dir / "build" / "demo_wasm.wasm").stat().st_size > 0
+
+              # 4. web-js
+              web_dir = tmp / "demo_web"
+              materialize(root / "web-js", web_dir, "demo_web")
+              subprocess.run(["geisha", "check"], cwd=web_dir, check=True)
+              subprocess.run(["geisha", "test"], cwd=web_dir, check=True)
+              subprocess.run(["geisha", "build", "--target", "js"], cwd=web_dir, check=True)
+              assert (web_dir / "build" / "demo_web.mjs").is_file()
+              assert (web_dir / "build" / "demo_web.d.ts").is_file()
+              assert (web_dir / "build" / "index.html").is_file()
+              js_out = subprocess.check_output(
+                  ["node", "--input-type=module", "-e",
+                   f'import {{ greet, add }} from "{web_dir / "build" / "demo_web.mjs"}"; console.log(greet("Geisha") + "|" + add(20, 22));'],
+                  text=True,
+              ).strip()
+              assert js_out == "Hello from demo_web, Geisha!|42", f"web-js output: {js_out!r}"
+
+          print("All 4 templates verified successfully!")
+          PY

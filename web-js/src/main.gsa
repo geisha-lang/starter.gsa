@@ -1,0 +1,7 @@
+use core.{formatGreeting, sumTwo}
+
+pub def greet(name: String): String = formatGreeting(name)
+
+pub def add(a: Int, b: Int): Int = sumTwo(a, b)
+
+def main(): Void = printLn(greet("Web"))

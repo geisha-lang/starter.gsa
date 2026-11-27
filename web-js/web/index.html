@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{pkg_name}}</title>
+</head>
+<body>
+  <pre id="out">Loading...</pre>
+  <script type="module">
+    import { greet, add } from "./{{pkg_name}}.mjs";
+    document.getElementById("out").textContent = greet("Geisha") + " (20 + 22 = " + add(20, 22) + ")";
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+use sys.env.{argCount, argAt}
+use core.greet
+
+def main(): Void = {
+    let target = if (argCount() > 1) argAt(1) else "{{pkg_name}}";
+    printLn(greet(target))
+}

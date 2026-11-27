@@ -1,0 +1,8 @@
+// Shared logic for {{pkg_name}} (compiled to ES Module JS + .d.ts)
+
+/// Format a greeting message.
+pub def formatGreeting(name: String): String =
+    "Hello from {{pkg_name}}, " + name + "!"
+
+/// Add two integers.
+pub def sumTwo(a: Int, b: Int): Int = a + b

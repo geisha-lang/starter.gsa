@@ -1,0 +1,8 @@
+// {{pkg_name}} library root module
+
+/// Return a friendly greeting for `name`.
+pub def hello(name: String): String =
+    "Hello, " + name + "!"
+
+/// Add two integers.
+pub def add(a: Int, b: Int): Int = a + b

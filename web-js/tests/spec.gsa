@@ -1,0 +1,12 @@
+use core.{formatGreeting, sumTwo}
+use sys.io.eprintLn
+use sys.proc.exit
+
+def main(): Void = {
+    if (formatGreeting("Web") == "Hello from {{pkg_name}}, Web!" && sumTwo(20, 22) == 42) {
+        printLn("ok")
+    } else {
+        eprintLn("web-js test failed");
+        exit(1)
+    }
+}

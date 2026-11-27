@@ -1,0 +1,4 @@
+// Portable core logic for {{pkg_name}} (shared by wasm32 and native tests)
+
+/// Add two 32-bit integers.
+pub def computeAdd(a: Int, b: Int): Int = a + b

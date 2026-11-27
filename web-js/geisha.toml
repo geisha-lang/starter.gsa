@@ -1,0 +1,11 @@
+name = "{{pkg_name}}"
+version = "0.1.0"
+entry = "src/main.gsa"
+
+[deps]
+
+[target.js]
+exports = ["greet", "add"]
+web_assets = ["web/index.html"]
+dts = true
+owns_main = true

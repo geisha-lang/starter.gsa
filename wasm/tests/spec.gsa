@@ -1,0 +1,12 @@
+use core.computeAdd
+use sys.io.eprintLn
+use sys.proc.exit
+
+def main(): Void = {
+    if (computeAdd(19, 23) == 42) {
+        printLn("ok")
+    } else {
+        eprintLn("wasm core test failed");
+        exit(1)
+    }
+}

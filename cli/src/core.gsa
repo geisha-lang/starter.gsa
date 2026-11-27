@@ -1,0 +1,5 @@
+// Core application logic for {{pkg_name}}
+
+/// Format a greeting message for `name`.
+pub def greet(name: String): String =
+    "Hello, " + name + "!"
