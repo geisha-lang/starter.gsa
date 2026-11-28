@@ -1,8 +1,11 @@
 // Shared logic for {{pkg_name}} (compiled to ES Module JS + .d.ts)
 
 /// Format a greeting message.
-pub def formatGreeting(name: String): String =
-    "Hello from {{pkg_name}}, " + name + "!"
+pub verified def formatGreeting(name: String): String
+    ensures res -> strLen(name) <= 1000000 ==> strLen(res) == strLen("Hello from {{pkg_name}}, ") + strLen(name) + 1
+= strConcat("Hello from {{pkg_name}}, ", strConcat(name, "!"))
 
 /// Add two integers.
-pub def sumTwo(a: Int, b: Int): Int = a + b
+pub verified def sumTwo(a: Int, b: Int): Int
+    ensures res -> res == a + b && res - b == a
+= a + b
