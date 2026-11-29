@@ -26,14 +26,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Clang & Wasm32 toolchain (Linux)
+      - name: Install Clang, Wasm32 toolchain & Z3 (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/azure*.list
           sudo apt-get update
-          sudo apt-get install -y clang lld xz-utils curl ca-certificates
+          sudo apt-get install -y clang lld xz-utils curl ca-certificates z3
 
-      - name: Install LLVM/Wasm32 toolchain (macOS)
+      - name: Install LLVM/Wasm32 toolchain & Z3 (macOS)
         if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -41,6 +41,7 @@ jobs:
         run: |
           brew list llvm >/dev/null 2>&1 || brew install llvm
           brew list lld >/dev/null 2>&1 || brew install lld
+          brew list z3 >/dev/null 2>&1 || brew install z3
           command -v xz >/dev/null 2>&1 || brew install xz
 
       - name: Resolve Geisha compiler commit
@@ -63,7 +64,9 @@ jobs:
             export PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$PATH"
           fi
           SRC="$(mktemp -d)"
-          git clone --depth 1 https://github.com/geisha-lang/geisha.gsa.git "$SRC"
+          git init "$SRC"
+          git -C "$SRC" fetch --depth 1 https://github.com/geisha-lang/geisha.gsa.git "${{ steps.geisha-rev.outputs.sha }}"
+          git -C "$SRC" checkout --detach FETCH_HEAD
           make -C "$SRC" runtime wasm-runtime stage1 stage2
           mkdir -p "$HOME/.geisha/bin" "$HOME/.geisha/lib"
           cp "$SRC/build/geisha2" "$HOME/.geisha/bin/geisha"
@@ -86,13 +89,25 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           python3 - <<'PY'
-          import os, pathlib, stat, subprocess, sys, tempfile
+          import json, os, pathlib, stat, subprocess, sys, tempfile
+
+          def run_verify(proj_dir: pathlib.Path, pkg_name: str, min_proved: int) -> None:
+              for cmd in (
+                  ["geisha", "verify", "--json"],
+                  ["geisha", "verify", "--pkg", f"{pkg_name}=src", "--src-root", "src", "--json", "tests/spec.gsa"],
+              ):
+                  out = subprocess.check_output(cmd, cwd=proj_dir, text=True)
+                  res = json.loads(out)
+                  assert res.get("ok") is True, f"{cmd} failed in {proj_dir}: {out}"
+                  assert res.get("failed") == 0, f"{cmd} had failures in {proj_dir}: {out}"
+                  assert res.get("unknown") == 0, f"{cmd} had unknowns in {proj_dir}: {out}"
+                  assert res.get("proved", 0) >= min_proved, f"{cmd} expected >= {min_proved} proved in {proj_dir}: {out}"
 
           root = pathlib.Path.cwd()
           cli = [sys.executable, str(root / "bin" / "geisha-starter")]
 
           with tempfile.TemporaryDirectory() as td:
-              tmp = pathlib.Path(td)
+              tmp = pathlib.Path(td).resolve()
               ghome = tmp / "ghome"
               env = dict(os.environ, GEISHA_HOME=str(ghome), GEISHA_STARTER_REPO=root.as_uri())
 
@@ -105,6 +120,7 @@ jobs:
               cli_dir = tmp / "demo_cli"
               subprocess.run(cli + ["--template", "cli", str(cli_dir)], env=env, check=True)
               subprocess.run(["geisha", "check"], cwd=cli_dir, check=True)
+              run_verify(cli_dir, "demo_cli", 1)
               subprocess.run(["geisha", "test"], cwd=cli_dir, check=True)
               out = subprocess.check_output(["geisha", "run", "--", "World"], cwd=cli_dir, text=True).strip()
               assert out == "Hello, World!", f"cli output: {out!r}"
@@ -113,12 +129,14 @@ jobs:
               lib_dir = tmp / "demo_lib"
               subprocess.run(cli + ["--template-repo", str(root), "--template", "lib", str(lib_dir)], check=True)
               subprocess.run(["geisha", "check"], cwd=lib_dir, check=True)
+              run_verify(lib_dir, "demo_lib", 2)
               subprocess.run(["geisha", "test"], cwd=lib_dir, check=True)
 
               # 4. wasm template
               wasm_dir = tmp / "demo_wasm"
               subprocess.run(cli + ["--template-repo", str(root), "--template", "wasm", str(wasm_dir)], check=True)
               subprocess.run(["geisha", "check"], cwd=wasm_dir, check=True)
+              run_verify(wasm_dir, "demo_wasm", 1)
               subprocess.run(["geisha", "test"], cwd=wasm_dir, check=True)
               subprocess.run(["geisha", "build", "--target", "wasm32"], cwd=wasm_dir, check=True)
               assert (wasm_dir / "build" / "demo_wasm.wasm").stat().st_size > 0
@@ -127,6 +145,7 @@ jobs:
               web_dir = tmp / "demo_web"
               subprocess.run(cli + ["--template-repo", str(root), "-t", "web-js", str(web_dir)], check=True)
               subprocess.run(["geisha", "check"], cwd=web_dir, check=True)
+              run_verify(web_dir, "demo_web", 2)
               subprocess.run(["geisha", "test"], cwd=web_dir, check=True)
               subprocess.run(["geisha", "build", "--target", "js"], cwd=web_dir, check=True)
               assert (web_dir / "build" / "demo_web.mjs").is_file()

@@ -1,8 +1,11 @@
 // {{pkg_name}} library root module
 
 /// Return a friendly greeting for `name`.
-pub def hello(name: String): String =
-    "Hello, " + name + "!"
+pub verified def hello(name: String): String
+    ensures res -> strLen(name) <= 1000000 ==> strLen(res) == strLen(name) + 8
+= strConcat("Hello, ", strConcat(name, "!"))
 
 /// Add two integers.
-pub def add(a: Int, b: Int): Int = a + b
+pub verified def add(a: Int, b: Int): Int
+    ensures res -> res == a + b && res - b == a
+= a + b
