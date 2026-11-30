@@ -1,0 +1,10 @@
+name = "{{pkg_name}}"
+version = "0.1.0"
+entry = "src/main.gsa"
+
+[deps]
+cloudflare = { git = "https://github.com/geisha-lang/cloudflare.gsa", version = "0.1.0" }
+
+[target.wasm-gc]
+exports = ["cf_fetch"]
+owns_main = true

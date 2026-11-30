@@ -1,0 +1,5 @@
+use cloudflare.worker.{dispatchFetch}
+use app.{handle}
+
+pub def cf_fetch(method: String, path: String, query: String, headersJson: String, body: String): String =
+    dispatchFetch(method, path, query, headersJson, body, handle)
