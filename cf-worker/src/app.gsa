@@ -1,0 +1,27 @@
+use std.str.{intToStr}
+use cloudflare.worker.{
+    Request, Response, Get, Post,
+    ok, json, jsonStr, notFound, withHeader, reqHeader
+}
+
+pub verified def sumTwo(a: Int, b: Int): Int
+    requires a >= -1000000 && a <= 1000000 && b >= -1000000 && b <= 1000000
+    ensures res -> res == a + b
+= a + b
+
+pub def handle(req: Request): Response = match (req.reqMethod, req.reqPath) {
+    (Get, "/") ->
+        withHeader(
+            ok("Hello from {{pkg_name}} on Cloudflare Workers! 20+22=" + intToStr(sumTwo(20, 22))),
+            "x-powered-by",
+            "geisha-wasmgc"
+        ),
+    (Get, "/json") -> {
+        let ua = reqHeader(req, "user-agent");
+        json(200, "{\"service\":" + jsonStr("{{pkg_name}}") + ",\"ua\":" + jsonStr(ua) + "}")
+    },
+    (Post, "/echo") ->
+        ok("echo: " + req.reqBody),
+    _ ->
+        notFound("404: " + req.reqRawMethod + " " + req.reqPath),
+}

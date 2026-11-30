@@ -15,6 +15,10 @@
     {
       "name": "web-js",
       "description": "Web / ES Module (--target js) app with .d.ts declarations, web/index.html, and tests/"
+    },
+    {
+      "name": "cf-worker",
+      "description": "Cloudflare Workers (--target wasm-gc) app using cloudflare.gsa, src/worker.mjs, and wrangler.jsonc"
     }
   ]
 }

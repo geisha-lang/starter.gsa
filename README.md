@@ -10,6 +10,7 @@ Official project starter templates and standalone `geisha-starter` CLI for Geish
 | `lib` | Reusable library package (`src/<name>.gsa`, `tests/spec.gsa`) |
 | `wasm` | WebAssembly (`--target wasm32`) module (`[target.wasm32]` exports + `tests/spec.gsa`) |
 | `web-js` | Web / ES Module (`--target js`) app with `.d.ts` declarations, `web/index.html`, and `tests/spec.gsa` |
+| `cf-worker` | Cloudflare Workers (`--target wasm-gc`) app with `cloudflare.gsa`, `src/worker.mjs`, `wrangler.jsonc`, and `tests/spec.gsa` |
 
 ## Usage
 
@@ -26,6 +27,7 @@ geisha-starter my_app
 geisha-starter --template lib my_lib
 geisha-starter --template wasm my_wasm
 geisha-starter --template web-js my_web
+geisha-starter --template cf-worker my_worker
 
 # Use a custom template repository or direct Git URL
 geisha-starter --template-repo https://github.com/my-org/my-starter --template my_tpl my_app

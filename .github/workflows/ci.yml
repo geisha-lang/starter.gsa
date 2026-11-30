@@ -113,7 +113,7 @@ jobs:
 
               # 1. --list-templates via file:// git URL
               lst = subprocess.check_output(cli + ["--list-templates"], env=env, text=True)
-              for tname in ("cli", "lib", "wasm", "web-js"):
+              for tname in ("cli", "lib", "wasm", "web-js", "cf-worker"):
                   assert tname in lst, f"missing {tname} in {lst!r}"
 
               # 2. cli template
@@ -158,6 +158,27 @@ jobs:
                   text=True,
               ).strip()
               assert js_out == "Hello from demo_web, Geisha!|42", f"web-js output: {js_out!r}"
+
+              # 6. cf-worker template
+              cf_dir = tmp / "demo_cf"
+              subprocess.run(cli + ["--template-repo", str(root), "-t", "cf-worker", str(cf_dir)], check=True)
+              subprocess.run(["geisha", "check"], cwd=cf_dir, check=True)
+              subprocess.run(["geisha", "test"], cwd=cf_dir, check=True)
+              subprocess.run(["geisha", "build", "--target", "wasm-gc"], cwd=cf_dir, check=True)
+              assert (cf_dir / "build" / "demo_cf.wasm").is_file()
+              assert (cf_dir / "build" / "demo_cf.mjs").is_file()
+              assert (cf_dir / "build" / "demo_cf.d.ts").is_file()
+              cf_wasm_uri = (cf_dir / "build" / "demo_cf.wasm").as_uri()
+              cf_mjs_uri = (cf_dir / "build" / "demo_cf.mjs").as_uri()
+              cf_out = subprocess.check_output(
+                  ["node", "--input-type=module", "-e",
+                   f'import fs from "fs"; import {{ instantiateSync, cf_fetch }} from "{cf_mjs_uri}"; '
+                   f'const mod = new WebAssembly.Module(fs.readFileSync(new URL("{cf_wasm_uri}"))); '
+                   f'instantiateSync(mod); '
+                   f'console.log(cf_fetch("GET", "/", "", "{{}}", ""));'],
+                  text=True,
+              ).strip()
+              assert '"status":200' in cf_out and "20+22=42" in cf_out, f"cf-worker output: {cf_out!r}"
 
               # 6. Regression: spaces, leading digits, lexer keyword `in`, and invalid `---`
               for special in ("123 my app", "in"):
