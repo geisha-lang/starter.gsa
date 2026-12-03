@@ -162,7 +162,7 @@ jobs:
               mjs_uri = (web_dir / "build" / "demo_web.mjs").as_uri()
               js_out = subprocess.check_output(
                   ["node", "--input-type=module", "-e",
-                   f'import {{ greet, add }} from "{mjs_uri}"; console.log(greet("Geisha") + "|" + add(20, 22));'],
+                   f'import {{ greet, add }} from "{mjs_uri}"; console.log(greet("Geisha") + "|" + add(20n, 22n));'],
                   text=True,
               ).strip()
               assert js_out == "Hello from demo_web, Geisha!|42", f"web-js output: {js_out!r}"
@@ -188,8 +188,8 @@ jobs:
               ).strip()
               assert '"status":200' in cf_out and "20+22=42" in cf_out, f"cf-worker output: {cf_out!r}"
 
-              # 6. Regression: spaces, leading digits, lexer keyword `in`, and invalid `---`
-              for special in ("123 my app", "in"):
+              # 6. Regression: spaces, leading digits, lexer keywords `in`/`cell`, and invalid `---`
+              for special in ("123 my app", "in", "cell"):
                   sdir = tmp / special
                   subprocess.run(cli + ["--template-repo", str(root), "-t", "lib", str(sdir)], check=True)
                   subprocess.run(["geisha", "check"], cwd=sdir, check=True)
