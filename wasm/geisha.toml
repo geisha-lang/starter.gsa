@@ -4,7 +4,7 @@ entry = "src/main.gsa"
 
 [deps]
 
-[target.wasm32]
+[target.wasm-gc]
 exports = ["wasm_add"]
-opt = "z"
-strip = true
+dts = true
+owns_main = false

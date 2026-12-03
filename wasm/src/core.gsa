@@ -1,6 +1,6 @@
-// Portable core logic for {{pkg_name}} (shared by wasm32 and native tests)
+// Portable core logic for {{pkg_name}} (shared by wasm-gc and native tests)
 
-/// Add two 32-bit integers.
+/// Add two 64-bit integers.
 pub verified def computeAdd(a: Int, b: Int): Int
     ensures res -> res == a + b && res - b == a
 = a + b
