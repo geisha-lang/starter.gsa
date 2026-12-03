@@ -162,7 +162,7 @@ jobs:
               mjs_uri = (web_dir / "build" / "demo_web.mjs").as_uri()
               js_out = subprocess.check_output(
                   ["node", "--input-type=module", "-e",
-                   f'import {{ greet, add }} from "{mjs_uri}"; console.log(greet("Geisha") + "|" + add(20, 22));'],
+                   f'import {{ greet, add }} from "{mjs_uri}"; console.log(greet("Geisha") + "|" + add(20n, 22n));'],
                   text=True,
               ).strip()
               assert js_out == "Hello from demo_web, Geisha!|42", f"web-js output: {js_out!r}"
