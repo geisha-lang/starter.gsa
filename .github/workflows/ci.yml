@@ -188,8 +188,8 @@ jobs:
               ).strip()
               assert '"status":200' in cf_out and "20+22=42" in cf_out, f"cf-worker output: {cf_out!r}"
 
-              # 6. Regression: spaces, leading digits, lexer keyword `in`, and invalid `---`
-              for special in ("123 my app", "in"):
+              # 6. Regression: spaces, leading digits, lexer keywords `in`/`cell`, and invalid `---`
+              for special in ("123 my app", "in", "cell"):
                   sdir = tmp / special
                   subprocess.run(cli + ["--template-repo", str(root), "-t", "lib", str(sdir)], check=True)
                   subprocess.run(["geisha", "check"], cwd=sdir, check=True)

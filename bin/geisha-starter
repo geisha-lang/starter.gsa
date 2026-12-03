@@ -26,8 +26,9 @@ from urllib.parse import unquote, urlparse
 DEFAULT_STARTER_REPO = "https://github.com/geisha-lang/starter.gsa"
 
 # Synchronized with `classifyWord` in geisha.gsa `src/lexer.gsa`
+# (retains legacy soft/retired keywords like `in`/`forall` for older compiler compatibility)
 GEISHA_KEYWORDS = frozenset({
-    "def", "extern", "if", "else", "while", "let", "in", "type", "data",
+    "def", "extern", "if", "else", "while", "let", "cell", "in", "type", "data",
     "match", "concept", "instance", "forall", "pub", "use", "mod", "open",
     "as", "true", "false", "Void",
 })
