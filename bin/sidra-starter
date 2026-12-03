@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""geisha-starter — Standalone project scaffolder for Geisha (geisha-lang/starter.gsa).
+"""sidra-starter — Standalone project scaffolder for Sidra (sidra-lang/starter.sdr).
 
 Usage:
-  geisha-starter --list-templates [--template-repo <url|dir>]
-  geisha-starter [--template <name|git-url> | -t <name|git-url>] [--template-repo <url|dir>] <dir>
+  sidra-starter --list-templates [--template-repo <url|dir>]
+  sidra-starter [--template <name|git-url> | -t <name|git-url>] [--template-repo <url|dir>] <dir>
 
 Environment:
-  GEISHA_STARTER_REPO  Override default starter repo (default: local checkout or https://github.com/geisha-lang/starter.gsa)
-  GEISHA_HOME          Override cache root (default: ~/.geisha)
+  SIDRA_STARTER_REPO  Override default starter repo (default: local checkout or https://github.com/sidra-lang/starter.sdr)
+  SIDRA_HOME          Override cache root (default: ~/.sidra)
 """
 
 from __future__ import annotations
@@ -23,29 +23,29 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-DEFAULT_STARTER_REPO = "https://github.com/geisha-lang/starter.gsa"
+DEFAULT_STARTER_REPO = "https://github.com/sidra-lang/starter.sdr"
 
-# Synchronized with `classifyWord` in geisha.gsa `src/lexer.gsa`
+# Synchronized with `classifyWord` in sidra.sdr `src/lexer.sdr`
 # (retains legacy soft/retired keywords like `in`/`forall` for older compiler compatibility)
-GEISHA_KEYWORDS = frozenset({
+SIDRA_KEYWORDS = frozenset({
     "def", "extern", "if", "else", "while", "let", "cell", "in", "type", "data",
     "match", "concept", "instance", "forall", "pub", "use", "mod", "open",
     "as", "true", "false", "Void",
 })
 
 
-def geisha_home() -> Path:
-    env = os.environ.get("GEISHA_HOME", "").strip()
+def sidra_home() -> Path:
+    env = os.environ.get("SIDRA_HOME", "").strip()
     if env:
         return Path(env)
-    return Path.home() / ".geisha"
+    return Path.home() / ".sidra"
 
 
 def default_templates_repo() -> str:
-    env = (os.environ.get("GEISHA_STARTER_REPO") or os.environ.get("GEISHA_TEMPLATES_REPO") or "").strip()
+    env = (os.environ.get("SIDRA_STARTER_REPO") or os.environ.get("SIDRA_TEMPLATES_REPO") or "").strip()
     if env:
         return env
-    # If invoked from a local checkout of geisha-lang/starter.gsa, default to it
+    # If invoked from a local checkout of sidra-lang/starter.sdr, default to it
     local_root = Path(__file__).resolve().parent.parent
     if (local_root / "templates.json").is_file():
         return str(local_root)
@@ -85,7 +85,7 @@ def ensure_template_repo(repo_spec: str) -> Path:
         # Clone from local file:// git repo into cache to preserve git semantics
         pass
     h16 = hashlib.sha256(canon.encode("utf-8")).hexdigest()[:16]
-    cache_dir = geisha_home() / "cache" / "templates" / h16
+    cache_dir = sidra_home() / "cache" / "templates" / h16
     cache_dir.parent.mkdir(parents=True, exist_ok=True)
     if (cache_dir / ".git").is_dir():
         res = subprocess.run(
@@ -111,15 +111,15 @@ def ensure_template_repo(repo_spec: str) -> Path:
 
 
 def derive_valid_pkg_name(raw_dir_name: str) -> str:
-    """Normalize a directory name into a strictly valid Geisha identifier `[a-z_][a-z0-9_]*`."""
+    """Normalize a directory name into a strictly valid Sidra identifier `[a-z_][a-z0-9_]*`."""
     cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", raw_dir_name).strip("_").lower()
     if not cleaned:
         raise ValueError(
-            f"cannot derive a valid Geisha package identifier from directory name '{raw_dir_name}'"
+            f"cannot derive a valid Sidra package identifier from directory name '{raw_dir_name}'"
         )
     if cleaned[0].isdigit():
         cleaned = f"pkg_{cleaned}"
-    if cleaned in GEISHA_KEYWORDS:
+    if cleaned in SIDRA_KEYWORDS:
         cleaned = f"pkg_{cleaned}"
     return cleaned
 
@@ -253,14 +253,14 @@ def list_templates(repo_dir: Path, repo_spec: str) -> None:
             return
     print(f"Available project templates from {repo_spec}:")
     for name in sorted(os.listdir(repo_dir)):
-        if not name.startswith(".") and (repo_dir / name).is_dir() and (repo_dir / name / "geisha.toml").is_file():
+        if not name.startswith(".") and (repo_dir / name).is_dir() and (repo_dir / name / "sidra.toml").is_file():
             print(f"  {name}")
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="geisha-starter",
-        description="Scaffold a new Geisha project from geisha-lang/starter.gsa or a custom Git template.",
+        prog="sidra-starter",
+        description="Scaffold a new Sidra project from sidra-lang/starter.sdr or a custom Git template.",
     )
     parser.add_argument("--list-templates", action="store_true", help="List available templates and exit")
     parser.add_argument("-t", "--template", default="cli", help="Template name or direct Git URL (default: cli)")
@@ -277,7 +277,7 @@ def main(argv: list[str]) -> int:
             return 0
 
         if not args.directory:
-            print("error: missing project directory (usage: geisha-starter [--template <name|git-url>] <dir>)", file=sys.stderr)
+            print("error: missing project directory (usage: sidra-starter [--template <name|git-url>] <dir>)", file=sys.stderr)
             return 1
 
         dst_root = Path(args.directory).resolve()
@@ -290,12 +290,12 @@ def main(argv: list[str]) -> int:
             repo_dir = ensure_template_repo(repo_spec)
             src_root = repo_dir / tmpl
             if not src_root.is_dir():
-                raise RuntimeError(f"template '{tmpl}' not found in {repo_spec} (run 'geisha-starter --list-templates')")
+                raise RuntimeError(f"template '{tmpl}' not found in {repo_spec} (run 'sidra-starter --list-templates')")
 
         pkg_name = derive_valid_pkg_name(dst_root.name)
         plan = plan_template_tree(src_root, dst_root, pkg_name)
         execute_plan(plan, pkg_name)
-        print(f"Created Geisha project '{pkg_name}' from template '{tmpl}' in {args.directory}")
+        print(f"Created Sidra project '{pkg_name}' from template '{tmpl}' in {args.directory}")
         return 0
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -3,7 +3,7 @@ use sys.io.eprintLn
 use sys.proc.exit
 
 def main(): Void = {
-    if (greet("Geisha") == "Hello, Geisha!") {
+    if (greet("Sidra") == "Hello, Sidra!") {
         printLn("ok")
     } else {
         eprintLn("greet test failed");

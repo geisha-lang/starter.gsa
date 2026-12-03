@@ -2,11 +2,11 @@
   "templates": [
     {
       "name": "cli",
-      "description": "Command-line application with src/main.gsa, src/core.gsa, and tests/"
+      "description": "Command-line application with src/main.sdr, src/core.sdr, and tests/"
     },
     {
       "name": "lib",
-      "description": "Reusable Geisha library package with src/<name>.gsa and tests/"
+      "description": "Reusable Sidra library package with src/<name>.sdr and tests/"
     },
     {
       "name": "wasm",
@@ -18,7 +18,7 @@
     },
     {
       "name": "cf-worker",
-      "description": "Cloudflare Workers (--target wasm-gc) app using cloudflare.gsa, src/worker.mjs, and wrangler.jsonc"
+      "description": "Cloudflare Workers (--target wasm-gc) app using cloudflare.sdr, src/worker.mjs, and wrangler.jsonc"
     }
   ]
 }

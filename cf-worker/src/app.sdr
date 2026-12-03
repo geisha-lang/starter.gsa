@@ -14,7 +14,7 @@ pub def handle(req: Request): Response = match (req.reqMethod, req.reqPath) {
         withHeader(
             ok("Hello from {{pkg_name}} on Cloudflare Workers! 20+22=" + intToStr(sumTwo(20, 22))),
             "x-powered-by",
-            "geisha-wasmgc"
+            "sidra-wasmgc"
         ),
     (Get, "/json") -> {
         let ua = reqHeader(req, "user-agent");

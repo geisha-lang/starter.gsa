@@ -7,7 +7,7 @@ def main(): Void = {
     let r1 = dispatchFetch("GET", "/", "", "{}", "", handle);
     let r2 = dispatchFetch("POST", "/echo", "", "{}", "ping", handle);
     if (sumTwo(20, 22) == 42
-        && r1 == "{\"status\":200,\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-powered-by\":\"geisha-wasmgc\"},\"body\":\"Hello from {{pkg_name}} on Cloudflare Workers! 20+22=42\"}"
+        && r1 == "{\"status\":200,\"headers\":{\"content-type\":\"text/plain; charset=utf-8\",\"x-powered-by\":\"sidra-wasmgc\"},\"body\":\"Hello from {{pkg_name}} on Cloudflare Workers! 20+22=42\"}"
         && r2 == "{\"status\":200,\"headers\":{\"content-type\":\"text/plain; charset=utf-8\"},\"body\":\"echo: ping\"}") {
         printLn("ok")
     } else {
