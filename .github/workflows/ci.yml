@@ -67,11 +67,10 @@ jobs:
           git init "$SRC"
           git -C "$SRC" fetch --depth 1 https://github.com/geisha-lang/geisha.gsa.git "${{ steps.geisha-rev.outputs.sha }}"
           git -C "$SRC" checkout --detach FETCH_HEAD
-          make -C "$SRC" runtime wasm-runtime stage1 stage2
+          make -C "$SRC" runtime stage1 stage2
           mkdir -p "$HOME/.geisha/bin" "$HOME/.geisha/lib"
           cp "$SRC/build/geisha2" "$HOME/.geisha/bin/geisha"
           cp "$SRC/build/libgeisha_runtime.a" "$HOME/.geisha/lib/libgeisha_runtime.a"
-          cp "$SRC/build/wasm_rt.o" "$HOME/.geisha/lib/wasm_rt.o"
           rm -rf "$SRC"
 
       - name: Add Geisha & LLVM to PATH
@@ -138,8 +137,17 @@ jobs:
               subprocess.run(["geisha", "check"], cwd=wasm_dir, check=True)
               run_verify(wasm_dir, "demo_wasm", 1)
               subprocess.run(["geisha", "test"], cwd=wasm_dir, check=True)
-              subprocess.run(["geisha", "build", "--target", "wasm32"], cwd=wasm_dir, check=True)
+              subprocess.run(["geisha", "build", "--target", "wasm-gc"], cwd=wasm_dir, check=True)
               assert (wasm_dir / "build" / "demo_wasm.wasm").stat().st_size > 0
+              assert (wasm_dir / "build" / "demo_wasm.mjs").is_file()
+              assert (wasm_dir / "build" / "demo_wasm.d.ts").is_file()
+              wasm_mjs_uri = (wasm_dir / "build" / "demo_wasm.mjs").as_uri()
+              wasm_out = subprocess.check_output(
+                  ["node", "--input-type=module", "-e",
+                   f'import {{ wasm_add }} from "{wasm_mjs_uri}"; console.log(String(wasm_add(19n, 23n)));'],
+                  text=True,
+              ).strip()
+              assert wasm_out == "42", f"wasm-gc output: {wasm_out!r}"
 
               # 5. web-js template
               web_dir = tmp / "demo_web"

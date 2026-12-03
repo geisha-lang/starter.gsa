@@ -10,7 +10,7 @@
     },
     {
       "name": "wasm",
-      "description": "WebAssembly (--target wasm32) module with [target.wasm32] exports and tests/"
+      "description": "WebAssembly GC (--target wasm-gc) module with [target.wasm-gc] exports, .mjs/.d.ts glue, and tests/"
     },
     {
       "name": "web-js",

@@ -8,7 +8,7 @@ Official project starter templates and standalone `geisha-starter` CLI for Geish
 | --- | --- |
 | `cli` | Command-line application (`src/main.gsa`, `src/core.gsa`, `tests/spec.gsa`) |
 | `lib` | Reusable library package (`src/<name>.gsa`, `tests/spec.gsa`) |
-| `wasm` | WebAssembly (`--target wasm32`) module (`[target.wasm32]` exports + `tests/spec.gsa`) |
+| `wasm` | WebAssembly GC (`--target wasm-gc`) module (`[target.wasm-gc]` exports + `.mjs`/`.d.ts` glue + `tests/spec.gsa`) |
 | `web-js` | Web / ES Module (`--target js`) app with `.d.ts` declarations, `web/index.html`, and `tests/spec.gsa` |
 | `cf-worker` | Cloudflare Workers (`--target wasm-gc`) app with `cloudflare.gsa`, `src/worker.mjs`, `wrangler.jsonc`, and `tests/spec.gsa` |
 
